@@ -1,6 +1,6 @@
 use glam::{ Vec3, Vec2};
 use crate::shape::{Shape, Hit};
-use crate::material::{Material, Color};
+use crate::material::{Material};
 
 #[derive(Clone)]
 pub struct Plane {
@@ -26,6 +26,7 @@ impl Shape for Plane { // center c, radius r
 mod tests {
     use super::*;
     use glam::vec3;
+    use crate::material::{Color};
 
     #[test]
     fn test_hit() {

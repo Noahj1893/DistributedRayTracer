@@ -1,5 +1,6 @@
 use glam::{Vec2, Vec3};
-use crate::rays::{Ray, random_on_hemisphere};
+use crate::rays::{Ray};
+use crate::helper::{random_on_hemisphere, random_in_unit_disk};
 use crate::film::{Film};
 use crate::render::Scene;
 use crate::shape::{Hit};
@@ -9,26 +10,31 @@ const BACKGROUND_COLOR: Color = Color { r: 0.4, g: 0.4, b: 0.4 }; // grey
 const AMBIENT_LIGHT: f32 = 0.1; // ambient light factor
 
 pub struct Camera {
-    origin: Vec3, // eye position in world space [x, y ,z]
-    u: Vec3, // unit "right" vector
-    v: Vec3, // unit "up" vector
-    w: Vec3, // unit "backward" -- the camera looks down -w
-    horizontal: Vec3, // horizontal span of the view plane
-    vertical: Vec3, // vertical span of the view plane
-    lower_left: Vec3, // lower-left corner of the view plane
+    origin: Vec3,      // eye position in world space [x, y ,z]
+    u: Vec3,           // unit "right" vector
+    v: Vec3,           // unit "up" vector
+    w: Vec3,           // unit "backward" -- the camera looks down -w
+    horizontal: Vec3,  // horizontal span of the view plane
+    vertical: Vec3,    // vertical span of the view plane
+    lower_left: Vec3,  // lower-left corner of the view plane
 
-    max_depth: u32, // maximum recursion depth for ray tracing
-    samples_per_pixel: u32, // number of samples per pixel for anti-aliasing
-    pixel_samples_scale: f32, // scale factor for averaging pixel samples
+    max_depth: u32,             // maximum recursion depth for ray tracing
+    samples_per_pixel: u32,     // number of samples per pixel for anti-aliasing
+    pixel_samples_scale: f32,   // scale factor for averaging pixel samples
+
+    defocus_angle: f32,         // Variation angle of rays through each pixel
+    focus_distance: f32,        // Distance from camera lookfrom point to plane of perfect focus
+    defocus_disk_u: Vec3,       // Defocus disk horizontal radius
+    defocus_disk_v: Vec3,       // Defocus disk vertical radius
 }
 
 impl Camera {
-    pub fn new(eye: Vec3, target: Vec3, up: Vec3,
-        vfov_deg: f32, aspect: f32, max_depth: u32, samples_per_pixel: u32) -> Self {
+    pub fn new(eye: Vec3, target: Vec3, up: Vec3, vfov_deg: f32, aspect: f32, max_depth: u32, 
+        samples_per_pixel: u32, defocus_angle: f32, focus_distance: f32) -> Self {
         let theta = vfov_deg.to_radians();
         let h = (theta * 0.5).tan();
         //build viewport
-        let viewport_h = 2.0 * h; // view-plane height at d = 1
+        let viewport_h = 2.0 * h * focus_distance; // view-plane height at d = 1
         let viewport_w = aspect * viewport_h; // ...and its width
 
         // orthonormal basis (right-handed; the camera looks down -w)
@@ -39,18 +45,30 @@ impl Camera {
         // horizontal and vertical spans of the view plane
         let horizontal = viewport_w * u;
         let vertical = viewport_h * v;
-        let lower_left = eye - horizontal * 0.5 - vertical * 0.5 - w;
+        let lower_left = eye - (focus_distance * w) - horizontal * 0.5 - vertical * 0.5 - w;
 
-        Self { origin: eye, u, v, w, horizontal, vertical, lower_left, max_depth, samples_per_pixel, pixel_samples_scale: 1.0 / samples_per_pixel as f32 }
+        let defocus_radius = focus_distance * (defocus_angle / 2.0).to_radians().tan();
+        let defocus_disk_u = u * defocus_radius;
+        let defocus_disk_v = v * defocus_radius;
+
+        Self { origin: eye, u, v, w, horizontal, vertical, lower_left, max_depth,
+             samples_per_pixel, pixel_samples_scale: 1.0 / samples_per_pixel as f32, defocus_angle, focus_distance, defocus_disk_u, defocus_disk_v }
     }
     // perspective ray: every ray leaves the eye
     pub fn ray(&self, s: f32, t: f32) -> Ray {
         let pixel_sample = self.lower_left
             + (s * self.horizontal)
             + (t  * self.vertical);
+        
+        let ray_origin: Vec3;
+        if self.defocus_angle <= 0.0 {    
+            ray_origin = self.origin;
+        } else {
+            ray_origin = self.defocus_disk_sample();
+        }
 
         // leaves the eye
-        Ray::new(self.origin, pixel_sample - self.origin)
+        Ray::new(ray_origin, pixel_sample - ray_origin)
     }
 
     pub fn render(&self, scene: &Scene, film: &mut Film) {
@@ -68,7 +86,7 @@ impl Camera {
         }
     }
     pub fn ray_color(&self, ray: &Ray, max_depth: u32, scene: &Scene) -> Color {
-        if(max_depth <= 0) {
+        if max_depth <= 0 {
             return Color { r: 0.0, g: 0.0, b: 0.0 }; // black
         }
         match scene.closest_hit(ray.get_origin(), ray.get_direction(), 0.1, f32::INFINITY) {
@@ -140,6 +158,11 @@ impl Camera {
         }
         pixel_color.clamp()
     }
+    fn defocus_disk_sample(&self) -> Vec3 {
+        // Returns a random point in the camera defocus disk.
+        let p = random_in_unit_disk();
+        self.origin + (p[0] * self.defocus_disk_u) + (p[1] * self.defocus_disk_v)
+    }
 }
 
 pub fn pixel_to_uv(x: u32, y: u32, width: u32, height: u32) -> (f32, f32) {
@@ -171,6 +194,8 @@ mod tests {
             1.0,
             5,
             10,
+            10.0,
+            1.0
         );
 
         let ray = camera.ray(0.5, 0.5);
@@ -192,6 +217,8 @@ mod tests {
             1.0,
             5,
             10,
+            10.0,
+            1.0
         );
 
         let bottom_left = camera.ray(0.0, 0.0);

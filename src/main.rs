@@ -8,6 +8,7 @@ mod shape;
 mod material;
 mod mesh;
 mod texture;
+mod helper;
 
 use glam::{Vec3, vec3};
 use render::{Scene, Light};
@@ -22,7 +23,10 @@ fn main() {
     let cam1 = Camera::new(
     vec3(0.0, 12.0, -10.0), // eye: where the camera sits
     vec3(0.0, 3.0, 0.0), // target: what it looks at
-    Vec3::Y, 90.0, 4.0 / 3.0, 3, 16); // up hint, vfov (degrees), aspect, max_depth, samples_per_pixel
+    Vec3::Y, 90.0, 4.0 / 3.0, 3, 16,
+    5.0, 12.0); 
+
+
 
     // view plane
     let mut film = Film::new(1024, 768);
@@ -37,15 +41,15 @@ fn main() {
         Color { r: 0.3, g: 0.3, b: 0.9 },
     ];
     
-    let plane = plane::Plane { a: vec3(0.0, 0.0, 0.0), n: vec3(0.0, 1.0, 0.0), material: Material { diffuse: Color { r: 0.7, g: 0.7, b: 0.7 }, specular: Color { r: 0.0, g: 0.0, b: 0.0 }, shininess: 100.0, fuzziness: false, texture: None } };
+    let plane = plane::Plane { a: vec3(0.0, 0.0, 0.0), n: vec3(0.0, 0.9, 0.0), material: Material { diffuse: Color { r: 0.7, g: 0.7, b: 0.7 }, specular: Color { r: 0.0, g: 0.0, b: 0.0 }, shininess: 100.0, fuzziness: false, texture: None } };
     objs.push(Box::new(plane));
 
-    for spherenum in 0..6 {
+    for spherenum in -1..5 {
         let sphere = Sphere { 
             c: vec3(spherenum as f32 * -3.0, 3.0, spherenum as f32 * 6.0), 
             r: 3.0, 
             material: Material { 
-                diffuse: colors[(spherenum) as usize], 
+                diffuse: colors[(spherenum + 1) as usize], 
                 specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
                 shininess: 100.0, fuzziness: false, texture: None 
             } 
