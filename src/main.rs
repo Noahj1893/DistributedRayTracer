@@ -19,17 +19,82 @@ use crate::sphere::Sphere;
 use crate::shape::Shape;
 
 fn main() {
-    //front view
-    let cam1 = Camera::new(
-    vec3(0.0, 12.0, -10.0), // eye: where the camera sits
-    vec3(0.0, 3.0, 0.0), // target: what it looks at
-    Vec3::Y, 90.0, 4.0 / 3.0, 3, 16,
-    5.0, 12.0, 4); 
+    // Build scenes
+    let sphere_scene = build_sphere_lineup();
+    let mirror_scene = build_mirror_scene();
 
-    // view plane
-    let mut film = Film::new(1024, 768);
+    let camera_distribution = make_camera(1.0, 16, 8);
 
-    let mut objs:Vec<Box<dyn Shape>> = Vec::new();
+    render_image(
+        &camera_distribution,
+        &sphere_scene,
+        "spheres_distribution.png",
+    );
+
+    render_image(
+        &camera_distribution,
+        &mirror_scene,
+        "mirrors_distribution.png",
+    );
+
+    println!("All four renders completed!");
+}
+
+// Helper functions to set up the scene
+
+fn make_material(
+    color: Color,
+    reflective: bool,
+    roughness: f32,
+) -> Material {
+    Material {
+        diffuse: color,
+        specular: Color {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+        },
+        shininess: 100.0,
+        fuzziness: false,
+        reflective,
+        roughness,
+        texture: None,
+    }
+}
+
+fn make_floor() -> Box<dyn Shape> {
+    Box::new(plane::Plane {
+        a: vec3(0.0, 0.0, 0.0),
+        n: Vec3::Y,
+        material: make_material(
+            Color {
+                r: 0.7,
+                g: 0.7,
+                b: 0.7,
+            },
+            false,
+            0.0,
+        ),
+    })
+}
+
+fn make_sphere(
+    position: Vec3,
+    radius: f32,
+    material: Material,
+) -> Box<dyn Shape> {
+    Box::new(Sphere {
+        c: position,
+        r: radius,
+        material,
+    })
+}
+
+fn build_sphere_lineup() -> Scene {
+    let mut objects: Vec<Box<dyn Shape>> = Vec::new();
+
+    objects.push(make_floor());
+
     let colors: Vec<Color> = vec![
         Color { r: 0.9, g: 0.3, b: 0.3 },
         Color { r: 0.9, g: 0.6, b: 0.3 },
@@ -38,17 +103,6 @@ fn main() {
         Color { r: 0.3, g: 0.9, b: 0.9 },
         Color { r: 0.3, g: 0.3, b: 0.9 },
     ];
-    
-    let plane = plane::Plane { 
-        a: vec3(0.0, 0.0, 0.0), 
-        n: vec3(0.0, 0.9, 0.0), 
-        material: Material { 
-            diffuse: Color { r: 0.7, g: 0.7, b: 0.7 }, 
-            specular: Color { r: 0.0, g: 0.0, b: 0.0 }, 
-            shininess: 100.0, fuzziness: false, reflective: false, roughness: 0.0, texture: None 
-        } 
-    };
-    objs.push(Box::new(plane));
 
     for spherenum in -1..5 {
         let sphere = Sphere { 
@@ -61,10 +115,10 @@ fn main() {
                 roughness: 0.0, texture: None 
             } 
         };
-        objs.push(Box::new(sphere));
+        objects.push(Box::new(sphere));
     }
 
-    let scene1 = Scene::new(objs, vec![
+    let scene = Scene::new(objects, vec![
         Light { 
             position: vec3(8.0, 27.0, 12.0), 
             color: Color { r: 0.8, g: 0.75, b: 0.65 }, 
@@ -77,84 +131,143 @@ fn main() {
             u: Vec3::new(1.0, 0.0, 0.0), 
             v: Vec3::new(0.0, 0.0, 1.0) }, //fill light
     ]);
+    scene
+}
 
-    let cam_soft_shadows = Camera::new(
-    vec3(0.0, 12.0, -10.0), // eye: where the camera sits
-    vec3(0.0, 3.0, 0.0), // target: what it looks at
-    Vec3::Y, 90.0, 4.0 / 3.0, 3, 16,
-    5.0, 12.0, 8);
+fn build_mirror_scene() -> Scene {
+    let mut objects: Vec<Box<dyn Shape>> = Vec::new();
 
-    let mut film_soft_shadows = Film::new(1024, 768);
+    objects.push(make_floor());
 
-    let mut shadow_objs:Vec<Box<dyn Shape>> = Vec::new();
-    
-    let plane = plane::Plane { 
-        a: vec3(0.0, 0.0, 0.0), 
-        n: vec3(0.0, 0.9, 0.0), 
-        material: Material { 
-            diffuse: Color { r: 0.7, g: 0.7, b: 0.7 }, 
-            specular: Color { r: 0.0, g: 0.0, b: 0.0 }, 
-            shininess: 100.0, fuzziness: false, reflective: false, roughness: 0.0, texture: None 
-        } 
-    };
-    shadow_objs.push(Box::new(plane));
+    // Perfect mirror
+    objects.push(make_sphere(
+        vec3(-4.0, 1.5, 3.0),
+        1.5,
+        make_material(
+            Color { r: 1.0, g: 1.0, b: 1.0 },
+            true,
+            0.0,
+        ),
+    ));
 
-    let center_sphere = Sphere { 
-        c: vec3(0.0, 3.0, 0.0), 
-        r: 3.0, 
-        material: Material { 
-            diffuse: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-            specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-            shininess: 100.0, fuzziness: false, reflective: true, roughness: 0.0, texture: None 
-        } 
-    };
-    let side_sphere = Sphere { 
-        c: vec3(8.0, 3.0, 0.0), 
-        r: 3.0, 
-        material: Material { 
-            diffuse: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-            specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-            shininess: 100.0, fuzziness: false, reflective: true, roughness: 0.15, texture: None 
-        } 
-    };
-    let side_sphere2 = Sphere { 
-        c: vec3(-8.0, 3.0, 0.0), 
-        r: 3.0, 
-        material: Material { 
-            diffuse: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-            specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-            shininess: 100.0, fuzziness: false, reflective: true, roughness: 0.4, texture: None 
-        } 
-    };
+    // Slightly glossy mirror
+    objects.push(make_sphere(
+        vec3(0.0, 1.5, 3.0),
+        1.5,
+        make_material(
+            Color { r: 1.0, g: 1.0, b: 1.0 },
+            true,
+            0.15,
+        ),
+    ));
 
-    let side_sphere3 = Sphere { 
-        c: vec3(0.0, 3.0, -8.0), 
-        r: 3.0, 
-        material: Material { 
-            diffuse: Color { r: 1.0, g: 0.3, b: 0.3 }, 
-            specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-            shininess: 100.0, fuzziness: false, reflective: false, roughness: 0.0, texture: None 
-        } 
-    };
+    // Rough glossy mirror
+    objects.push(make_sphere(
+        vec3(4.0, 1.5, 3.0),
+        1.5,
+        make_material(
+            Color { r: 1.0, g: 1.0, b: 1.0 },
+            true,
+            0.4,
+        ),
+    ));
 
-    shadow_objs.push(Box::new(center_sphere));
-    shadow_objs.push(Box::new(side_sphere));
-    shadow_objs.push(Box::new(side_sphere2));
-    shadow_objs.push(Box::new(side_sphere3));
+    // Colorful spheres to reflect
+    objects.push(make_sphere(
+        vec3(-7.0, 1.0, -2.0),
+        1.0,
+        make_material(
+            Color { r: 0.9, g: 0.1, b: 0.1 },
+            false,
+            0.0,
+        ),
+    ));
 
-    let shadow_scene = Scene::new(shadow_objs, vec![
-        Light { 
-            position: vec3(8.0, 27.0, 12.0), 
-            color: Color { r: 0.8, g: 0.75, b: 0.65 }, 
-            u: Vec3::new(4.0, 0.0, 0.0),
-            v: Vec3::new(0.0, 0.0, 4.0)
-        }, //key light
-    ]);
-    
-    // render loop, fire camera ray through each pixel
-    cam_soft_shadows.render(&shadow_scene, &mut film_soft_shadows);
-    film_soft_shadows.save("mirror.png");
-    //cam1.render(&scene1, &mut film);
-    //film.save("spheres1.png");
+    objects.push(make_sphere(
+        vec3(0.0, 1.0, -3.0),
+        1.0,
+        make_material(
+            Color { r: 0.1, g: 0.8, b: 0.2 },
+            false,
+            0.0,
+        ),
+    ));
 
+    objects.push(make_sphere(
+        vec3(7.0, 1.0, -2.0),
+        1.0,
+        make_material(
+            Color { r: 0.1, g: 0.3, b: 0.95 },
+            false,
+            0.0,
+        ),
+    ));
+
+    // Additional colored objects behind the mirrors
+    objects.push(make_sphere(
+        vec3(-7.0, 1.0, 9.0),
+        1.0,
+        make_material(
+            Color { r: 0.9, g: 0.6, b: 0.1 },
+            false,
+            0.0,
+        ),
+    ));
+
+    objects.push(make_sphere(
+        vec3(7.0, 1.0, 9.0),
+        1.0,
+        make_material(
+            Color { r: 0.6, g: 0.2, b: 0.9 },
+            false,
+            0.0,
+        ),
+    ));
+
+    Scene::new(objects, vec![
+        Light {
+            position: vec3(8.0, 20.0, -2.0),
+            color: Color { r: 0.9, g: 0.85, b: 0.8 },
+            u: vec3(4.0, 0.0, 0.0),
+            v: vec3(0.0, 0.0, 4.0),
+        },
+        Light {
+            position: vec3(-8.0, 12.0, 8.0),
+            color: Color { r: 0.3, g: 0.4, b: 0.7 },
+            u: vec3(2.0, 0.0, 0.0),
+            v: vec3(0.0, 0.0, 2.0),
+        },
+    ])
+}
+
+fn make_camera(defocus_angle: f32, samples_per_pixel: u32, shadow_samples: u32) -> Camera {
+    let eye = vec3(0.0, 7.0, -18.0);
+    let target = vec3(0.0, 1.5, 3.0);
+
+    let focus_distance = (eye - target).length();
+
+    Camera::new(
+        eye,
+        target,
+        Vec3::Y,
+        45.0,     // Field of view
+        4.0 / 3.0,  // Aspect ratio
+        3,       // Max ray depth
+        samples_per_pixel,  // Samples per pixel
+        defocus_angle,      // 0 = no DOF, 2.5 = DOF
+        focus_distance,
+        shadow_samples,      // Shadow samples
+    )
+}
+
+fn render_image(
+    camera: &Camera,
+    scene: &Scene,
+    filename: &str,
+) {
+    let mut film = Film::new(1024, 768);
+
+    camera.render(scene, &mut film);
+
+    film.save(filename);
 }

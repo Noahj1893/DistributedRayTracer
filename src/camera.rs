@@ -33,7 +33,7 @@ impl Camera {
         let h = (theta * 0.5).tan();
         //build viewport
         let viewport_h = 2.0 * h * focus_distance; // view-plane height at d = 1
-        let viewport_w = aspect * viewport_h; // ...and its width
+        let viewport_w = aspect * viewport_h; //and width
 
         // orthonormal basis (right-handed; the camera looks down -w)
         let w = (eye - target).normalize(); // backward
@@ -73,8 +73,16 @@ impl Camera {
         for y in 0..film.get_height() {
             for x in 0..film.get_width() {
                 let mut color = Color { r: 0.0, g: 0.0, b: 0.0 };
-                for _ in 0..self.samples_per_pixel { 
-                    let (s, t) = pixel_to_uv(x, y, film.get_width(), film.get_height());
+                for _ in 0..self.samples_per_pixel {
+                    let (s, t) = if self.samples_per_pixel == 1 {
+                        no_offset_pixel_to_uv(
+                            x, y, film.get_width(), film.get_height()
+                        )
+                    } else {
+                        pixel_to_uv(
+                            x, y, film.get_width(), film.get_height()
+                        )
+                    };
                     let ray = self.ray(s, t);
                     // need to average them
                     color = color.add_color_unclamped(self.ray_color(&ray, self.max_depth, &scene));
@@ -220,7 +228,11 @@ impl Camera {
         self.origin + (p[0] * self.defocus_disk_u) + (p[1] * self.defocus_disk_v)
     }
 }
-
+pub fn no_offset_pixel_to_uv(x: u32, y: u32, width: u32, height: u32) -> (f32, f32) {
+    let s = (x as f32 + 0.5) / width as f32;
+    let t = 1.0 - (y as f32 + 0.5) / height as f32;
+    (s, t)
+}
 pub fn pixel_to_uv(x: u32, y: u32, width: u32, height: u32) -> (f32, f32) {
     let offset = sample_square();
 
