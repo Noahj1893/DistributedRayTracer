@@ -39,7 +39,15 @@ fn main() {
         Color { r: 0.3, g: 0.3, b: 0.9 },
     ];
     
-    let plane = plane::Plane { a: vec3(0.0, 0.0, 0.0), n: vec3(0.0, 0.9, 0.0), material: Material { diffuse: Color { r: 0.7, g: 0.7, b: 0.7 }, specular: Color { r: 0.0, g: 0.0, b: 0.0 }, shininess: 100.0, fuzziness: false, texture: None } };
+    let plane = plane::Plane { 
+        a: vec3(0.0, 0.0, 0.0), 
+        n: vec3(0.0, 0.9, 0.0), 
+        material: Material { 
+            diffuse: Color { r: 0.7, g: 0.7, b: 0.7 }, 
+            specular: Color { r: 0.0, g: 0.0, b: 0.0 }, 
+            shininess: 100.0, fuzziness: false, reflective: false, roughness: 0.0, texture: None 
+        } 
+    };
     objs.push(Box::new(plane));
 
     for spherenum in -1..5 {
@@ -49,7 +57,8 @@ fn main() {
             material: Material { 
                 diffuse: colors[(spherenum + 1) as usize], 
                 specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-                shininess: 100.0, fuzziness: false, texture: None 
+                shininess: 100.0, fuzziness: false, reflective: false, 
+                roughness: 0.0, texture: None 
             } 
         };
         objs.push(Box::new(sphere));
@@ -59,14 +68,14 @@ fn main() {
         Light { 
             position: vec3(8.0, 27.0, 12.0), 
             color: Color { r: 0.8, g: 0.75, b: 0.65 }, 
-            u: Vec3::new(2.0, 0.0, 0.0),
-            v: Vec3::new(0.0, 0.0, 2.0)
+            u: Vec3::new(1.0, 0.0, 0.0),
+            v: Vec3::new(0.0, 0.0, 1.0)
         }, //key light
         Light { 
             position: vec3(-6.0, 15.0, -14.0), 
             color: Color { r: 0.2, g: 0.3, b: 0.5 }, 
-            u: Vec3::new(0.0, 0.0, 0.0), 
-            v: Vec3::new(0.0, 0.0, 0.0) }, //fill light
+            u: Vec3::new(1.0, 0.0, 0.0), 
+            v: Vec3::new(0.0, 0.0, 1.0) }, //fill light
     ]);
 
     let cam_soft_shadows = Camera::new(
@@ -79,19 +88,59 @@ fn main() {
 
     let mut shadow_objs:Vec<Box<dyn Shape>> = Vec::new();
     
-    let plane = plane::Plane { a: vec3(0.0, 0.0, 0.0), n: vec3(0.0, 0.9, 0.0), material: Material { diffuse: Color { r: 0.7, g: 0.7, b: 0.7 }, specular: Color { r: 0.0, g: 0.0, b: 0.0 }, shininess: 100.0, fuzziness: false, texture: None } };
+    let plane = plane::Plane { 
+        a: vec3(0.0, 0.0, 0.0), 
+        n: vec3(0.0, 0.9, 0.0), 
+        material: Material { 
+            diffuse: Color { r: 0.7, g: 0.7, b: 0.7 }, 
+            specular: Color { r: 0.0, g: 0.0, b: 0.0 }, 
+            shininess: 100.0, fuzziness: false, reflective: false, roughness: 0.0, texture: None 
+        } 
+    };
     shadow_objs.push(Box::new(plane));
 
     let center_sphere = Sphere { 
         c: vec3(0.0, 3.0, 0.0), 
         r: 3.0, 
         material: Material { 
-            diffuse: colors[0], 
+            diffuse: Color { r: 1.0, g: 1.0, b: 1.0 }, 
             specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
-            shininess: 100.0, fuzziness: false, texture: None 
+            shininess: 100.0, fuzziness: false, reflective: true, roughness: 0.0, texture: None 
         } 
     };
+    let side_sphere = Sphere { 
+        c: vec3(8.0, 3.0, 0.0), 
+        r: 3.0, 
+        material: Material { 
+            diffuse: Color { r: 1.0, g: 1.0, b: 1.0 }, 
+            specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
+            shininess: 100.0, fuzziness: false, reflective: true, roughness: 0.15, texture: None 
+        } 
+    };
+    let side_sphere2 = Sphere { 
+        c: vec3(-8.0, 3.0, 0.0), 
+        r: 3.0, 
+        material: Material { 
+            diffuse: Color { r: 1.0, g: 1.0, b: 1.0 }, 
+            specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
+            shininess: 100.0, fuzziness: false, reflective: true, roughness: 0.4, texture: None 
+        } 
+    };
+
+    let side_sphere3 = Sphere { 
+        c: vec3(0.0, 3.0, -8.0), 
+        r: 3.0, 
+        material: Material { 
+            diffuse: Color { r: 1.0, g: 0.3, b: 0.3 }, 
+            specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
+            shininess: 100.0, fuzziness: false, reflective: false, roughness: 0.0, texture: None 
+        } 
+    };
+
     shadow_objs.push(Box::new(center_sphere));
+    shadow_objs.push(Box::new(side_sphere));
+    shadow_objs.push(Box::new(side_sphere2));
+    shadow_objs.push(Box::new(side_sphere3));
 
     let shadow_scene = Scene::new(shadow_objs, vec![
         Light { 
@@ -101,9 +150,11 @@ fn main() {
             v: Vec3::new(0.0, 0.0, 4.0)
         }, //key light
     ]);
-
+    
     // render loop, fire camera ray through each pixel
     cam_soft_shadows.render(&shadow_scene, &mut film_soft_shadows);
-    film_soft_shadows.save("shadows.png");
+    film_soft_shadows.save("mirror.png");
+    //cam1.render(&scene1, &mut film);
+    //film.save("spheres1.png");
 
 }

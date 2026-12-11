@@ -1,6 +1,6 @@
 use glam::{Vec2, Vec3};
 use crate::rays::{Ray};
-use crate::helper::{random_on_hemisphere, random_in_unit_disk};
+use crate::helper::{random_on_hemisphere, random_in_unit_disk, reflect, random_in_unit_sphere};
 use crate::film::{Film};
 use crate::render::Scene;
 use crate::shape::{Hit};
@@ -43,7 +43,7 @@ impl Camera {
         // horizontal and vertical spans of the view plane
         let horizontal = viewport_w * u;
         let vertical = viewport_h * v;
-        let lower_left = eye - (focus_distance * w) - horizontal * 0.5 - vertical * 0.5 - w;
+        let lower_left = eye - (focus_distance * w) - horizontal * 0.5 - vertical * 0.5;
 
         let defocus_radius = focus_distance * (defocus_angle / 2.0).to_radians().tan();
         let defocus_disk_u = u * defocus_radius;
@@ -87,13 +87,55 @@ impl Camera {
         if max_depth <= 0 {
             return Color { r: 0.0, g: 0.0, b: 0.0 }; // black
         }
-        match scene.closest_hit(ray.get_origin(), ray.get_direction(), 0.1, f32::INFINITY) {
+        match scene.closest_hit(ray.get_origin(), ray.get_direction(), 0.001, f32::INFINITY) {
             Some(hit) => {
-                if hit.material.fuzziness == false {
-                    return self.shade_pixel(hit, scene);
+                if hit.material.reflective {
+                    let incoming = ray.get_direction().normalize();
+
+                    // Calculate ideal reflection
+                    let reflected = reflect(incoming, hit.n).normalize();
+
+                    // Perturb reflection based on roughness
+                    let direction = if hit.material.roughness > 0.0 {
+                        let perturbed = (
+                            reflected +
+                            hit.material.roughness * random_in_unit_sphere()
+                        ).normalize();
+
+                        // Prevent reflection rays from going below the surface
+                        if perturbed.dot(hit.n) > 0.0 {
+                            perturbed
+                        } else {
+                            reflected
+                        }
+                    } else {
+                        reflected
+                    };
+
+                    // Trace reflected ray
+                    let bounce = Ray::new(
+                        hit.p + direction * 0.001,
+                        direction,
+                    );
+
+                    let reflected_color =
+                        self.ray_color(&bounce, max_depth - 1, scene);
+
+                    // Apply material color (reflectance / attenuation)
+                    return hit.material.diffuse * reflected_color;
                 }
-                let direction = random_on_hemisphere(&hit.n);
-                return self.ray_color(&Ray::new(hit.p, direction), max_depth - 1, scene) * 0.5 + self.shade_pixel(hit, scene) * 0.5;
+
+                if hit.material.fuzziness {
+                    let direction = random_on_hemisphere(&hit.n);
+
+                    return self.ray_color(
+                        &Ray::new(hit.p, direction),
+                        max_depth - 1,
+                        scene,
+                    ) * 0.5 + self.shade_pixel(hit, scene) * 0.5;
+                }
+
+                return self.shade_pixel(hit, scene);
             },
             None => {
                 return BACKGROUND_COLOR;

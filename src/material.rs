@@ -95,5 +95,7 @@ pub struct Material {
     pub specular: Color, // specular color ks
     pub shininess: f32, // shininess factor p
     pub fuzziness: bool, // whether the material is fuzzy or not
+    pub reflective: bool, // whether the material is mirror-like
+    pub roughness: f32, // how much perturbed
     pub texture : Option<Texture> , // optional texture map
 }

@@ -38,3 +38,20 @@ pub fn random_in_unit_disk() -> Vec3 {
         }
     }
 }
+pub fn reflect (v: Vec3 , n: Vec3) -> Vec3 {
+    return v - 2.0 * v.dot(n) * n;
+}
+
+pub fn random_in_unit_sphere() -> Vec3 {
+    loop {
+        let p = Vec3::new(
+            rand::random::<f32>() * 2.0 - 1.0,
+            rand::random::<f32>() * 2.0 - 1.0,
+            rand::random::<f32>() * 2.0 - 1.0,
+        );
+
+        if p.length_squared() < 1.0 {
+            return p;
+        }
+    }
+}

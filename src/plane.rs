@@ -30,7 +30,13 @@ mod tests {
 
     #[test]
     fn test_hit() {
-        let plane = Plane { a: vec3(0.0, 0.0, -5.0), n: vec3(0.0, 0.0, 1.0), material: Material { diffuse: Color { r: 1.0, g: 0.0, b: 0.0 }, specular: Color { r: 1.0, g: 1.0, b: 1.0 }, shininess: 32.0, fuzziness: false, texture: None } };
+        let plane = Plane { 
+            a: vec3(0.0, 0.0, -5.0), 
+            n: vec3(0.0, 0.0, 1.0), 
+            material: Material { 
+                diffuse: Color { r: 1.0, g: 0.0, b: 0.0 }, 
+                specular: Color { r: 1.0, g: 1.0, b: 1.0 }, 
+                shininess: 32.0, fuzziness: false, reflective: false, roughness: 0.0, texture: None } };
         let e = vec3(0.0, 0.0, 0.0);
         let d = vec3(0.0, 0.0, -1.0);
         let hit = plane.hit(e, d, 0.1, 100.0);
