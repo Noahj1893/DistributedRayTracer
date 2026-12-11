@@ -16,14 +16,14 @@ fn random_unit_vector() -> Vec3 {
     loop {
         let p = random_vector_range(-1.0, 1.0);
         let lensq = p.length_squared(); //fast bc doesnt use sqrt operation
-        if (1e-160 < lensq && lensq <= 1.0) {
+        if 1e-160 < lensq && lensq <= 1.0 {
             return p / lensq.sqrt();
         }
     }
 }
 pub fn random_on_hemisphere(normal: &Vec3) -> Vec3 {
     let on_unit_sphere = random_unit_vector();
-    if (on_unit_sphere.dot(*normal) > 0.0) { // In the same hemisphere as the normal
+    if on_unit_sphere.dot(*normal) > 0.0 { // In the same hemisphere as the normal
         on_unit_sphere
     } else {
         -on_unit_sphere
@@ -33,7 +33,7 @@ pub fn random_on_hemisphere(normal: &Vec3) -> Vec3 {
 pub fn random_in_unit_disk() -> Vec3 {
     loop {
         let p = Vec3::new(random_double_range(-1.0, 1.0), random_double_range(-1.0, 1.0), 0.0);
-        if (p.length_squared() < 1.0) {
+        if p.length_squared() < 1.0 {
             return p;
         }
     }

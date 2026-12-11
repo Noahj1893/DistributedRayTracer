@@ -9,17 +9,15 @@ pub struct Scene {
 
 pub struct Light {
     pub position: Vec3,
-    pub color: Color
+    pub color: Color,
+    pub u: Vec3,
+    pub v: Vec3,
 }
 
 impl Scene {
     pub fn new(objects: Vec<Box<dyn Shape>>, lights: Vec<Light>) -> Self {
         Self { objects, lights }
     }
-    pub fn add_object(&mut self, shapes: Box<dyn Shape>) {
-        self.objects.push(shapes);
-    }
-
     // return the hit point, normal, and material(color for now) of closest hit
     pub fn closest_hit(&self, e: Vec3, d: Vec3, t_min: f32, t_max: f32) -> Option<Hit> {
         let mut closest_t = t_max;

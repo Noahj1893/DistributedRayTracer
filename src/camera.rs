@@ -11,9 +11,6 @@ const AMBIENT_LIGHT: f32 = 0.1; // ambient light factor
 
 pub struct Camera {
     origin: Vec3,      // eye position in world space [x, y ,z]
-    u: Vec3,           // unit "right" vector
-    v: Vec3,           // unit "up" vector
-    w: Vec3,           // unit "backward" -- the camera looks down -w
     horizontal: Vec3,  // horizontal span of the view plane
     vertical: Vec3,    // vertical span of the view plane
     lower_left: Vec3,  // lower-left corner of the view plane
@@ -23,14 +20,15 @@ pub struct Camera {
     pixel_samples_scale: f32,   // scale factor for averaging pixel samples
 
     defocus_angle: f32,         // Variation angle of rays through each pixel
-    focus_distance: f32,        // Distance from camera lookfrom point to plane of perfect focus
     defocus_disk_u: Vec3,       // Defocus disk horizontal radius
     defocus_disk_v: Vec3,       // Defocus disk vertical radius
+
+    shadow_samples: u32,        // number of samples for soft shadows
 }
 
 impl Camera {
     pub fn new(eye: Vec3, target: Vec3, up: Vec3, vfov_deg: f32, aspect: f32, max_depth: u32, 
-        samples_per_pixel: u32, defocus_angle: f32, focus_distance: f32) -> Self {
+        samples_per_pixel: u32, defocus_angle: f32, focus_distance: f32, shadow_samples: u32) -> Self {
         let theta = vfov_deg.to_radians();
         let h = (theta * 0.5).tan();
         //build viewport
@@ -51,8 +49,8 @@ impl Camera {
         let defocus_disk_u = u * defocus_radius;
         let defocus_disk_v = v * defocus_radius;
 
-        Self { origin: eye, u, v, w, horizontal, vertical, lower_left, max_depth,
-             samples_per_pixel, pixel_samples_scale: 1.0 / samples_per_pixel as f32, defocus_angle, focus_distance, defocus_disk_u, defocus_disk_v }
+        Self { origin: eye, horizontal, vertical, lower_left, max_depth,
+             samples_per_pixel, pixel_samples_scale: 1.0 / samples_per_pixel as f32, defocus_angle, defocus_disk_u, defocus_disk_v, shadow_samples }
     }
     // perspective ray: every ray leaves the eye
     pub fn ray(&self, s: f32, t: f32) -> Ray {
@@ -110,51 +108,67 @@ impl Camera {
             b: hit.material.diffuse.b * AMBIENT_LIGHT
         };  
         
+        // Diffuse term: kd * I * max(0, n · l)
+        let diffuse_color = match &hit.material.texture {
+            Some(texture) => {
+                // Get the UV coordinates on the sphere
+                let uv = hit.uv;
+
+                // Sample the texture
+                let texel = texture.sample_bilinear(uv);
+
+                Color {
+                    r: texel.x,
+                    g: texel.y,
+                    b: texel.z,
+                }
+            }
+            None => hit.material.diffuse,
+        };
+
+        let v = (self.origin - hit.p).normalize(); // unit vector from hit point toward the camera
+
         //L = kd I max(0, n · l) + ks I max(0, n · h)p
         for light in &scene.lights {
-            // Unit vector from hit point toward the light
-            let l = (light.position - hit.p).normalize();
-            let t_light = (light.position - hit.p).length();
-
-            // shadow test: cast p + t l; any hit with ε < t < t_light -> skip light 
-            match scene.closest_hit(hit.p, l, 0.001, t_light) {
-                Some(_) => continue, // in shadow
-                None => {} // not in shadow
-            }
+            let mut current_light_value = Color { r: 0.0, g: 0.0, b: 0.0 };
             
-            // Diffuse term: kd * I * max(0, n · l)
-            let diffuse_color = match &hit.material.texture {
-                Some(texture) => {
-                    // Get the UV coordinates on the sphere
-                    let uv = hit.uv;
+            for i in 0..self.shadow_samples {
+                for j in 0..self.shadow_samples {
+                    let u = (i as f32 + 0.5) / self.shadow_samples as f32 * 2.0 - 1.0;
+                    let v_sample = (j as f32 + 0.5) / self.shadow_samples as f32 * 2.0 - 1.0;
 
-                    // Sample the texture
-                    let texel = texture.sample_bilinear(uv);
-
-                    Color {
-                        r: texel.x,
-                        g: texel.y,
-                        b: texel.z,
+                    let sample_position = light.position + u * light.u + v_sample * light.v;
+                    let direction = sample_position - hit.p;
+                    let t_light = direction.length();
+                    let l = direction.normalize();
+                    match scene.closest_hit(hit.p, l, 0.001, t_light) {
+                        Some(_) => continue, // in shadow
+                        None => {} // not in shadow
                     }
-                }
-                None => hit.material.diffuse,
-            };
-            let diffuse = Color {
-                r: (diffuse_color.r * light.color.r * hit.n.dot(l).max(0.0)),
-                g: (diffuse_color.g * light.color.g * hit.n.dot(l).max(0.0)),
-                b: (diffuse_color.b * light.color.b * hit.n.dot(l).max(0.0))
-            };
+                    let diffuse = Color {
+                        r: (diffuse_color.r * light.color.r * hit.n.dot(l).max(0.0)),
+                        g: (diffuse_color.g * light.color.g * hit.n.dot(l).max(0.0)),
+                        b: (diffuse_color.b * light.color.b * hit.n.dot(l).max(0.0))
+                    };
 
-            let v = (self.origin - hit.p).normalize(); // unit vector from hit point toward the camera
-            let halfway = (v + l).normalize();
+                    let halfway = (v + l).normalize();
 
-            let specular = Color {
-                r: (hit.material.specular.r * light.color.r * hit.n.dot(halfway).max(0.0).powf(hit.material.shininess)),
-                g: (hit.material.specular.g * light.color.g * hit.n.dot(halfway).max(0.0).powf(hit.material.shininess)),
-                b: (hit.material.specular.b * light.color.b * hit.n.dot(halfway).max(0.0).powf(hit.material.shininess))
+                    let specular = Color {
+                        r: (hit.material.specular.r * light.color.r * hit.n.dot(halfway).max(0.0).powf(hit.material.shininess)),
+                        g: (hit.material.specular.g * light.color.g * hit.n.dot(halfway).max(0.0).powf(hit.material.shininess)),
+                        b: (hit.material.specular.b * light.color.b * hit.n.dot(halfway).max(0.0).powf(hit.material.shininess))
+                    };
+                    current_light_value = current_light_value.add_color_unclamped(diffuse);
+                    current_light_value = current_light_value.add_color_unclamped(specular);
+                }   
+            }
+            let scale = 1.0 / (self.shadow_samples * self.shadow_samples) as f32;
+
+            pixel_color = pixel_color + Color {
+                r: current_light_value.r * scale,
+                g: current_light_value.g * scale,
+                b: current_light_value.b * scale,
             };
-
-            pixel_color = pixel_color + diffuse + specular;
         }
         pixel_color.clamp()
     }
@@ -195,7 +209,8 @@ mod tests {
             5,
             10,
             10.0,
-            1.0
+            1.0,
+            4
         );
 
         let ray = camera.ray(0.5, 0.5);
@@ -218,7 +233,8 @@ mod tests {
             5,
             10,
             10.0,
-            1.0
+            1.0,
+            4
         );
 
         let bottom_left = camera.ray(0.0, 0.0);

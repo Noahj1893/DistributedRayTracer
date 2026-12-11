@@ -18,8 +18,6 @@ impl Film {
         self.pixels[index] = color;
     }
     // Get the aspect ratio of the film
-    pub fn aspect(&self) -> f32 { self.width as f32 / self.height as f32 }
-    // return a pixel on the film
     pub fn get_pixel(&self, x: u32, y: u32) -> Color { 
         let index = (y * self.width + x) as usize;
         self.pixels[index]
@@ -38,21 +36,6 @@ impl Film {
         }
         image.save(path);
     }
-}
-
-fn test_film() {
-    let mut film = Film::new(10, 10);
-
-        // Set a few pixels
-    film.set_pixel(0, 0, Color { r: 1.0, g: 0.0, b: 0.0 }); // red
-    film.set_pixel(9, 0, Color { r: 0.0, g: 1.0, b: 0.0 }); // green
-    film.set_pixel(0, 9, Color { r: 0.0, g: 0.0, b: 1.0 }); // blue
-    film.set_pixel(9, 9, Color { r: 1.0, g: 1.0, b: 1.0 }); // white
-
-    let path = "test_render.png";
-
-    // Write the Film to disk
-    film.save(path);
 }
 
 #[cfg(test)]
